@@ -115,6 +115,10 @@ host's cookies, follows up to 5 redirects and decodes br / gzip / deflate /
 zstd responses. It does not execute page JavaScript, so lazy-loaded images are
 not resolved through it.
 
+Double-clicking `cf-serve.exe` in Explorer hides the console, puts a tray icon
+with 打开服务地址 / 退出, and shows bind errors in a message box instead of
+closing the window.
+
 ## Site suite
 
 `tests/sites.txt` lists targets as `url | status | body marker`, one per line, `#` for comments. The runner solves them one at a time and checks both:

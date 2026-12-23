@@ -30,6 +30,16 @@ wreq = { version = "6.0.0-rc.31", features = ["socks"] }
 wreq-util = "3.0.0-rc.14"
 zstd = "0.13"
 
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_System_Console",
+    "Win32_System_LibraryLoader",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
 [profile.release]
 opt-level = 3
 lto = "fat"

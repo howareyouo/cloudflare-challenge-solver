@@ -6,6 +6,9 @@ use std::net::{TcpListener, TcpStream};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
+#[cfg(windows)]
+mod tray;
+
 const USAGE: &str = "usage: cf-serve [--host 127.0.0.1] [--port 8791] [--proxy url] [--wait seconds] [--machine directory] [--synthetic]";
 const SESSION_TTL: Duration = Duration::from_secs(25 * 60);
 const SOLVE_TIMEOUT: Duration = Duration::from_secs(180);
@@ -76,15 +79,32 @@ fn main() {
     synthetic: arguments.iter().any(|argument| argument == "--synthetic"),
   };
   let server = Arc::new(Server { config, sessions: Mutex::new(HashMap::new()), solve_lock: Mutex::new(()) });
+  #[cfg(windows)]
+  let gui = tray::launched_from_explorer();
+  #[cfg(windows)]
+  if gui {
+    tray::hide_console();
+  }
   let listener = match TcpListener::bind((host.as_str(), port)) {
     Ok(listener) => listener,
     Err(error) => {
-      eprintln!("error bind {host}:{port}: {error}");
+      let message = format!("error bind {host}:{port}: {error}");
+      #[cfg(windows)]
+      if gui {
+        tray::error_box(&message);
+        std::process::exit(2);
+      }
+      eprintln!("{message}");
       std::process::exit(2);
     }
   };
   println!("cf-serve listening on http://{host}:{port}");
   let _ = std::io::stdout().flush();
+  #[cfg(windows)]
+  if gui {
+    let url = format!("http://{host}:{port}/health");
+    tray::start(format!("cf-serve {url}"), url);
+  }
   for connection in listener.incoming() {
     let Ok(stream) = connection else { continue };
     let server = server.clone();
