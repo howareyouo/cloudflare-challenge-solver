@@ -31,6 +31,7 @@ jobs:
         shell: pwsh
         run: |
           .\target\release\cf-solve.exe --help
+          if ($LASTEXITCODE -ne 2) { throw "unexpected exit code $LASTEXITCODE" }
 
       - name: Upload artifact
         uses: actions/upload-artifact@v7
