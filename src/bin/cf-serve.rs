@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 #[cfg(windows)]
+#[path = "cf-serve/tray.rs"]
 mod tray;
 
 const USAGE: &str = "usage: cf-serve [--host 127.0.0.1] [--port 8791] [--proxy url] [--wait seconds] [--machine directory] [--synthetic]";
