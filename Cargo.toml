@@ -42,8 +42,8 @@ windows-sys = { version = "0.61", features = [
 
 [profile.release]
 opt-level = 3
-lto = "fat"
-codegen-units = 1
+lto = "thin"
+codegen-units = 16
 panic = "unwind"
 strip = "symbols"
 debug = false
