@@ -6,15 +6,16 @@ use windows_sys::Win32::System::Console::{GetConsoleProcessList, GetConsoleWindo
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::UI::Shell::{ShellExecuteW, Shell_NotifyIconW, NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NOTIFYICONDATAW};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-  AppendMenuW, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyMenu, DestroyWindow, DispatchMessageW, GetCursorPos, GetMessageW, LoadIconW, MessageBoxW, PostMessageW, RegisterClassExW,
-  SetForegroundWindow, ShowWindow, TrackPopupMenu, TranslateMessage, IDI_APPLICATION, MB_ICONERROR, MB_OK, MB_SETFOREGROUND, MF_SEPARATOR, MF_STRING, MSG, SW_HIDE, SW_SHOWNORMAL, TPM_RETURNCMD,
-  TPM_RIGHTBUTTON, WM_APP, WM_COMMAND, WM_CONTEXTMENU, WM_LBUTTONDBLCLK, WM_NULL, WM_RBUTTONUP, WNDCLASSEXW,
+  AppendMenuW, CreateIconFromResourceEx, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyIcon, DestroyMenu, DestroyWindow, DispatchMessageW, GetCursorPos, GetMessageW, GetSystemMetrics, HICON, LoadIconW,
+  MessageBoxW, PostMessageW, RegisterClassExW, SetForegroundWindow, ShowWindow, TrackPopupMenu, TranslateMessage, IDI_APPLICATION, LR_DEFAULTCOLOR, MB_ICONERROR, MB_OK, MB_SETFOREGROUND, MF_SEPARATOR, MF_STRING,
+  MSG, SM_CXSMICON, SM_CYSMICON, SW_HIDE, SW_SHOWNORMAL, TPM_RETURNCMD, TPM_RIGHTBUTTON, WM_APP, WM_COMMAND, WM_CONTEXTMENU, WM_LBUTTONDBLCLK, WM_NULL, WM_RBUTTONUP, WNDCLASSEXW,
 };
 
 const CLASS_NAME: &str = "cf-serve-tray";
 const WM_TRAY: u32 = WM_APP + 1;
 const ID_OPEN: usize = 1;
 const ID_EXIT: usize = 2;
+const ICON: &[u8] = include_bytes!("../../../images/cf-serve.ico");
 
 static TRAY_URL: OnceLock<Vec<u16>> = OnceLock::new();
 
@@ -60,9 +61,14 @@ fn run(tooltip: &str) {
     if window.is_null() {
       return;
     }
-    let mut icon_data = notify_data(window);
+    let custom = load_embedded_icon();
+    let icon = custom.unwrap_or_else(|| LoadIconW(null_mut(), IDI_APPLICATION));
+    let mut icon_data = notify_data(window, icon);
     copy_wide(&mut icon_data.szTip, tooltip);
     if Shell_NotifyIconW(NIM_ADD, &icon_data) == 0 {
+      if let Some(icon) = custom {
+        DestroyIcon(icon);
+      }
       DestroyWindow(window);
       return;
     }
@@ -72,18 +78,50 @@ fn run(tooltip: &str) {
       DispatchMessageW(&message);
     }
     Shell_NotifyIconW(NIM_DELETE, &icon_data);
+    if let Some(icon) = custom {
+      DestroyIcon(icon);
+    }
     DestroyWindow(window);
   }
 }
 
-unsafe fn notify_data(window: HWND) -> NOTIFYICONDATAW {
+/// 从内嵌的多尺寸 ico 里挑最接近系统小图标尺寸的一帧, 用 CreateIconFromResourceEx
+/// 按目标尺寸创建 (ico 条目是 PNG 压缩, Vista+ 支持). 失败返回 None, 由调用方回退系统图标.
+unsafe fn load_embedded_icon() -> Option<HICON> {
+  let cx = unsafe { GetSystemMetrics(SM_CXSMICON) };
+  let cy = unsafe { GetSystemMetrics(SM_CYSMICON) };
+  if ICON.len() < 6 || ICON[2] != 1 {
+    return None;
+  }
+  let count = u16::from_le_bytes([ICON[4], ICON[5]]) as usize;
+  let mut best: Option<((i32, i32), usize, usize)> = None;
+  for index in 0..count {
+    let entry = ICON.get(6 + index * 16..6 + index * 16 + 16)?;
+    let width = if entry[0] == 0 { 256 } else { i32::from(entry[0]) };
+    let height = if entry[1] == 0 { 256 } else { i32::from(entry[1]) };
+    let size = u32::from_le_bytes([entry[8], entry[9], entry[10], entry[11]]) as usize;
+    let offset = u32::from_le_bytes([entry[12], entry[13], entry[14], entry[15]]) as usize;
+    if offset.checked_add(size).map_or(true, |end| end > ICON.len()) {
+      continue;
+    }
+    let score = ((width - cx).abs(), (height - cy).abs());
+    if best.map_or(true, |(current, _, _)| score < current) {
+      best = Some((score, offset, size));
+    }
+  }
+  let (_, offset, size) = best?;
+  let icon = unsafe { CreateIconFromResourceEx(ICON.as_ptr().add(offset), size as u32, 1, 0x0003_0000, cx, cy, LR_DEFAULTCOLOR) };
+  if icon.is_null() { None } else { Some(icon) }
+}
+
+unsafe fn notify_data(window: HWND, icon: HICON) -> NOTIFYICONDATAW {
   NOTIFYICONDATAW {
     cbSize: std::mem::size_of::<NOTIFYICONDATAW>() as u32,
     hWnd: window,
     uID: 1,
     uFlags: NIF_ICON | NIF_MESSAGE | NIF_TIP,
     uCallbackMessage: WM_TRAY,
-    hIcon: unsafe { LoadIconW(null_mut(), IDI_APPLICATION) },
+    hIcon: icon,
     ..Default::default()
   }
 }
@@ -147,7 +185,7 @@ unsafe fn open_url(window: HWND) {
 }
 
 unsafe fn exit_tray(window: HWND) {
-  let icon_data = unsafe { notify_data(window) };
+  let icon_data = unsafe { notify_data(window, null_mut()) };
   unsafe {
     Shell_NotifyIconW(NIM_DELETE, &icon_data);
     DestroyWindow(window);
