@@ -83,6 +83,38 @@ cargo build --release
 
 `CF_LOG=1` prints the run's timeline.
 
+## Local HTTP service
+
+`cf-serve` keeps solved sessions in memory so a client (e.g. the image-getter
+web app) can solve once per host and then fetch pages and images through the
+same cleared session (cookies + Chrome TLS fingerprint). It speaks a small
+JSON API over HTTP/1.1; responses are base64-encoded so binary bodies work.
+
+```sh
+./target/release/cf-serve --port 8791          # default host 127.0.0.1
+curl -s http://127.0.0.1:8791/health
+# {"ok":true,"sessions":0}
+curl -s -X POST http://127.0.0.1:8791/solve \
+  -d '{"url":"https://gawby.com/"}'
+# {"session_id":"…","status":200,"cleared":true,"verdict":"unchallenged",…}
+curl -s -X POST http://127.0.0.1:8791/sessions/<id>/request \
+  -d '{"url":"https://www.gawby.com/en/person/224346/photos"}'
+# {"status":200,"url":"…","headers":[["content-type","text/html"],…],"body_base64":"…"}
+curl -s -X DELETE http://127.0.0.1:8791/sessions/<id>
+```
+
+Flags mirror `cf-solve`: `--host`, `--port`, `--proxy`, `--wait`, `--machine`,
+`--synthetic`. `/solve` also accepts per-call `wait`, `rounds`, `proxy`,
+`machine`, `synthetic`, `timeout`. Sessions expire after 25 minutes idle;
+solves are serialized (`SOLVE_TIMEOUT` 180 s); an unknown session answers 404
+`{"error":"unknown session: <id>"}`.
+
+`POST /sessions/<id>/request` takes `url`, optional `method`, `headers`, body
+(`body` text or `body_base64`), sends the solved clearance headers plus that
+host's cookies, follows up to 5 redirects and decodes br / gzip / deflate /
+zstd responses. It does not execute page JavaScript, so lazy-loaded images are
+not resolved through it.
+
 ## Site suite
 
 `tests/sites.txt` lists targets as `url | status | body marker`, one per line, `#` for comments. The runner solves them one at a time and checks both:
