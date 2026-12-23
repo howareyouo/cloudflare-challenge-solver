@@ -43,6 +43,7 @@ jobs:
           path: |
             target/release/cf-solve.exe
             target/release/cf-sites.exe
+            target/release/cf-serve.exe
 
       - name: Create release
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -50,7 +51,8 @@ jobs:
         with:
           tag_name: build-${{ github.run_number }}
           name: Windows build ${{ github.run_number }}
-          body: Automated Windows x64 build of cf-solve and cf-sites.
+          body: Automated Windows x64 build of cf-solve, cf-sites and cf-serve.
           files: |
             target/release/cf-solve.exe
             target/release/cf-sites.exe
+            target/release/cf-serve.exe
