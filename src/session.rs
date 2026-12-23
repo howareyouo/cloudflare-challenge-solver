@@ -100,6 +100,7 @@ pub mod zone {
   #[repr(C, align(16))]
   struct UnicodeStringStorage([u8; 128]);
 
+  #[cfg(target_os = "linux")]
   unsafe extern "C" {
     #[link_name = "__real__ZN6icu_788TimeZone13createDefaultEv"]
     fn real_create_default() -> *mut c_void;
@@ -109,10 +110,14 @@ pub mod zone {
     fn unicode_string_new(this: *mut c_void, text: *const u16, length: i32);
     #[link_name = "_ZN6icu_7813UnicodeStringD1Ev"]
     fn unicode_string_drop(this: *mut c_void);
+  }
+
+  unsafe extern "C" {
     #[link_name = "ucal_getDefaultTimeZone_78"]
     fn ucal_get_default_time_zone(result: *mut u16, capacity: i32, status: *mut i32) -> i32;
   }
 
+  #[cfg(target_os = "linux")]
   #[unsafe(no_mangle)]
   pub extern "C" fn __wrap__ZN6icu_788TimeZone13createDefaultEv() -> *mut c_void {
     WRAPPED.store(true, Ordering::Relaxed);
@@ -123,6 +128,7 @@ pub mod zone {
     }
   }
 
+  #[cfg(target_os = "linux")]
   unsafe fn create(id: &[u16]) -> *mut c_void {
     let mut storage = MaybeUninit::<UnicodeStringStorage>::uninit();
     let text = storage.as_mut_ptr().cast::<c_void>();
@@ -157,6 +163,22 @@ pub mod zone {
 
   /// Makes `zone` usable by a session. With the wrap any number of zones coexist; without it
   /// the first zone becomes the process default and a different one is refused.
+  #[cfg(not(target_os = "linux"))]
+  pub fn claim(zone: &str) -> Result<(), String> {
+    if PROCESS_ZONE.set(zone.to_string()).is_err() {
+      let active = PROCESS_ZONE.get().expect("time zone");
+      if active != zone {
+        return Err(format!("time zone is process wide (single zone per process): {active} is already active, {zone} was asked for"));
+      }
+      return Ok(());
+    }
+    if !v8::icu::set_default_time_zone(zone) {
+      return Err(format!("time zone {zone} is unknown to ICU"));
+    }
+    Ok(())
+  }
+
+  #[cfg(target_os = "linux")]
   pub fn claim(zone: &str) -> Result<(), String> {
     if per_thread() {
       return Ok(());
