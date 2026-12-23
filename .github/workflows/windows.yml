@@ -28,10 +28,13 @@ jobs:
         run: cargo build --release --bins
 
       - name: Smoke test
-        shell: pwsh
+        shell: bash
         run: |
-          .\target\release\cf-solve.exe --help
-          if ($LASTEXITCODE -ne 2) { throw "unexpected exit code $LASTEXITCODE" }
+          set +e
+          ./target/release/cf-solve.exe --help
+          code=$?
+          echo "exit code: $code"
+          test "$code" -eq 2
 
       - name: Upload artifact
         uses: actions/upload-artifact@v7
