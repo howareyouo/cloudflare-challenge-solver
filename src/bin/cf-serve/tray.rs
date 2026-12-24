@@ -153,8 +153,8 @@ unsafe fn show_menu(window: HWND) {
   if menu.is_null() {
     return;
   }
-  let open = wide("打开服务地址");
-  let exit = wide("退出");
+  let open = wide("Open service URL");
+  let exit = wide("Exit");
   unsafe {
     AppendMenuW(menu, MF_STRING, ID_OPEN, open.as_ptr());
     AppendMenuW(menu, MF_SEPARATOR, 0, null());
