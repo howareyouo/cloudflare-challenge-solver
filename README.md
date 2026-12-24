@@ -116,7 +116,7 @@ zstd responses. It does not execute page JavaScript, so lazy-loaded images are
 not resolved through it.
 
 Double-clicking `cf-serve.exe` in Explorer hides the console, puts a tray icon
-with 打开服务地址 / 退出, and shows bind errors in a message box instead of
+with Open service URL / Exit, and shows bind errors in a message box instead of
 closing the window.
 
 ## Site suite
